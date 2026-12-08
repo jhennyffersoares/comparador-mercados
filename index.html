@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparador de Preços de Mercado</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--text:#1d2420;--muted:#66706a;--line:#e1e5de;--accent:#1f7a4d;--best-bg:#dff3e6;--best:#14663c;--worst:#b4442f}
+@media (prefers-color-scheme:dark){:root{--bg:#141a16;--card:#1d2520;--text:#e8eee9;--muted:#99a59d;--line:#2e3932;--accent:#4cc489;--best-bg:#1f3d2d;--best:#7fe0ae;--worst:#f08d78}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+.wrap{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.6rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px;font-size:.95rem}
+form{display:flex;gap:8px}
+input[type=search]{flex:1;font-size:1.05rem;padding:13px 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--text);outline:none}
+input[type=search]:focus{border-color:var(--accent)}
+button{font-size:1rem;padding:0 22px;border-radius:12px;border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+.opts{margin:12px 0;font-size:.9rem;color:var(--muted)}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;font-size:.82rem}
+.pill{padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+.pill.err{color:var(--worst);border-color:var(--worst)}
+.tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;min-width:680px}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);font-size:.93rem}
+th:first-child,td:first-child{text-align:left}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+.prod{display:flex;align-items:center;gap:10px}
+.prod img{width:44px;height:44px;object-fit:contain;border-radius:6px;background:#fff}
+td.best{background:var(--best-bg);color:var(--best);font-weight:700}
+td.worst{color:var(--worst)}
+td a{color:inherit;text-decoration:none}
+td a:hover{text-decoration:underline}
+.nd{color:var(--muted)}
+.msg{padding:36px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛒 Comparador de preços</h1>
+  <p class="sub">Superkoch · Atacadão · Fort Atacadista · Giassi</p>
+  <form id="f"><input id="q" type="search" placeholder="Busque qualquer produto (ex.: arroz, leite, café…)" autocomplete="off" autofocus><button>Buscar</button></form>
+  <div class="opts"><label><input type="checkbox" id="so2"> Mostrar só produtos que aparecem em 2 ou mais mercados</label></div>
+  <div id="status" class="status"></div>
+  <div id="out"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const brl=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let dados=null;
+function render(){
+  if(!dados)return;
+  const ordem=dados.ordem;
+  $("status").innerHTML=ordem.map(l=>{const s=dados.lojas[l.id];return `<span class="pill ${s.ok?"":"err"}">${esc(l.nome)}: ${s.ok?s.qtd+" produtos":"falhou ("+esc(s.erro)+")"}</span>`}).join("");
+  let g=dados.grupos;
+  if($("so2").checked)g=g.filter(x=>Object.keys(x.precos).length>=2);
+  if(!g.length){$("out").innerHTML='<div class="tbl"><div class="msg">Nada encontrado.</div></div>';return;}
+  let h='<div class="tbl"><table><thead><tr><th>Produto</th>'+ordem.map(l=>`<th>${esc(l.nome)}</th>`).join("")+"</tr></thead><tbody>";
+  for(const p of g){
+    const vals=Object.values(p.precos).map(x=>x.preco),min=Math.min(...vals),max=Math.max(...vals);
+    h+=`<tr><td><div class="prod">${p.imagem?`<img src="${esc(p.imagem)}" alt="" loading="lazy">`:""}<span>${esc(p.nome)}</span></div></td>`;
+    for(const l of ordem){
+      const x=p.precos[l.id];
+      if(!x)h+='<td class="nd">—</td>';
+      else h+=`<td class="${vals.length>1&&x.preco===min?"best":vals.length>1&&x.preco===max?"worst":""}"><a href="${esc(x.link)}" target="_blank" rel="noopener">${brl(x.preco)}</a></td>`;
+    }
+    h+="</tr>";
+  }
+  $("out").innerHTML=h+"</tbody></table></div>";
+}
+$("f").onsubmit=async e=>{
+  e.preventDefault();
+  const q=$("q").value.trim();if(q.length<2)return;
+  $("status").innerHTML="";$("out").innerHTML='<div class="tbl"><div class="msg">Buscando nos 4 mercados…</div></div>';
+  try{const r=await fetch("/api/buscar?q="+encodeURIComponent(q));dados=await r.json();render();}
+  catch(err){$("out").innerHTML='<div class="tbl"><div class="msg">Erro ao buscar. Tente de novo.</div></div>';}
+};
+$("so2").onchange=render;
+</script>
+</body>
+</html>
